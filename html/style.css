@@ -245,3 +245,22 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px;
 ::-webkit-scrollbar { width: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--stroke-strong); border-radius: 8px; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,.25); }
+
+/* ── City blips tab ───────────────────────────────────────────────── */
+.city-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.city-head .search--wide { max-width: none; flex: 1; }
+.city-head .ghost-btn { flex: 0 0 auto; width: auto; }
+.seg { display: flex; gap: 4px; background: var(--panel-2); border: 1px solid var(--stroke); border-radius: var(--radius-sm); padding: 3px; }
+.seg__btn { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--muted); background: none; border: none; border-radius: 8px; padding: 7px 10px; white-space: nowrap; }
+.seg__btn:hover { color: var(--text); }
+.seg__btn--active { color: #fff; background: rgba(91,140,255,.18); }
+.city-note { font-size: 11px; color: var(--muted); line-height: 1.45; margin-bottom: 10px; }
+.city-list { height: calc(100% - 92px); }
+.blip-row .sprite-thumb { flex-shrink: 0; }
+.blip-row .color-tag { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.mini-btn--ok:hover { border-color: var(--success); background: rgba(68,208,123,.14); color: var(--success); }
+.empty--city { height: auto; padding: 40px 0; }
+
+/* Demo mode (test / video tools): highlight what gets clicked, menu on the right so the big map stays visible */
+.demo-flash { box-shadow: 0 0 0 2px #f5c518, 0 0 22px rgba(245,197,24,.55) !important; transition: box-shadow .2s ease; }
+#app.demo-right { justify-content: flex-end; padding-right: 3vw; }

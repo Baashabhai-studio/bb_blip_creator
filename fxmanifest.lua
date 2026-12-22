@@ -4,7 +4,7 @@ game 'gta5'
 name 'BB Blip Creator'
 author 'Baasha Bhai (BB)'
 description 'BB Blip Creator - standalone premium blip manager with live in-world preview. Framework agnostic, auto-detects admins.'
-version '1.0.0'
+version '1.1.0'
 
 lua54 'yes'
 

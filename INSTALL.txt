@@ -30,6 +30,8 @@
    - You will SEE a live preview on your map
    - Click "Create blip"  ->  it shows for EVERYONE instantly
    - "Manage" tab = edit / delete / teleport to any blip
+   - "City blips" tab = hide blips from GTA or other scripts
+     for everyone ("Show again" brings them back)
 
 --------------------------------------------------
 

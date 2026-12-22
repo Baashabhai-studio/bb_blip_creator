@@ -9,22 +9,33 @@ local DATA_FILE  = 'data/blips.json'
 local Blips  = {}   -- [id] = blipData
 local NextId = 1
 
+-- City blips hidden by an admin (blips made by GTA or other scripts).
+-- [id] = { sprite, color, coords = {x,y,z}, street }   ids look like 'h1', 'h2'...
+local Hidden       = {}
+local NextHiddenId = 1
+
 -- ── Persistence ────────────────────────────────────────────────────
 local function LoadBlips()
     local raw = LoadResourceFile(RESOURCE, DATA_FILE)
     if raw and raw ~= '' then
         local ok, decoded = pcall(json.decode, raw)
         if ok and type(decoded) == 'table' then
-            Blips  = decoded.blips or {}
-            NextId = decoded.nextId or 1
+            Blips        = type(decoded.blips) == 'table' and decoded.blips or {}
+            NextId       = tonumber(decoded.nextId) or 1
+            Hidden       = type(decoded.hidden) == 'table' and decoded.hidden or {}
+            NextHiddenId = tonumber(decoded.nextHiddenId) or 1
         end
     end
-    -- Make sure NextId is always ahead of every existing id (keys look like 'b1', 'b2'...)
+    -- Make sure the next ids are always ahead of every existing id (keys look like 'b1', 'h1'...)
     for idStr in pairs(Blips) do
         local num = tonumber(tostring(idStr):match('%d+')) or 0
         if num >= NextId then NextId = num + 1 end
     end
-    print(('[blip_creator] Loaded %d blip(s).'):format(GetTableSize(Blips)))
+    for idStr in pairs(Hidden) do
+        local num = tonumber(tostring(idStr):match('%d+')) or 0
+        if num >= NextHiddenId then NextHiddenId = num + 1 end
+    end
+    print(('[blip_creator] Loaded %d blip(s), %d hidden city blip(s).'):format(GetTableSize(Blips), GetTableSize(Hidden)))
 end
 
 function GetTableSize(t)
@@ -34,7 +45,7 @@ function GetTableSize(t)
 end
 
 local function SaveBlips()
-    local payload = json.encode({ blips = Blips, nextId = NextId })
+    local payload = json.encode({ blips = Blips, nextId = NextId, hidden = Hidden, nextHiddenId = NextHiddenId })
     SaveResourceFile(RESOURCE, DATA_FILE, payload, -1)
 end
 
@@ -168,16 +179,21 @@ local function SyncToAll()
     TriggerClientEvent('blip_creator:sync', -1, Blips)
 end
 
+local function SyncHiddenToAll()
+    TriggerClientEvent('blip_creator:syncHidden', -1, Hidden)
+end
+
 RegisterNetEvent('blip_creator:requestSync', function()
     local src = source
     TriggerClientEvent('blip_creator:sync', src, Blips)
+    TriggerClientEvent('blip_creator:syncHidden', src, Hidden)
     TriggerClientEvent('blip_creator:setAdmin', src, IsAdmin(src))
 end)
 
 -- Fresh admin check whenever a player tries to open the panel.
 RegisterNetEvent('blip_creator:checkOpen', function()
     local src = source
-    TriggerClientEvent('blip_creator:openResult', src, IsAdmin(src), Blips)
+    TriggerClientEvent('blip_creator:openResult', src, IsAdmin(src), Blips, Hidden)
 end)
 
 -- ── Create ──────────────────────────────────────────────────────────
@@ -231,6 +247,73 @@ RegisterNetEvent('blip_creator:delete', function(id)
     SaveBlips()
     SyncToAll()
     TriggerClientEvent('blip_creator:notify', src, Config.Locale.blip_deleted, 'success')
+end)
+
+-- ── Hide / show city blips ─────────────────────────────────────────
+-- Only the matching rule is stored (icon + spot). Every client hides the
+-- blip locally, so other scripts are never edited and stopping this
+-- resource brings every blip back.
+local function SanitizeHidden(data)
+    if type(data) ~= 'table' or type(data.coords) ~= 'table' then return nil end
+    local sprite = math.floor(tonumber(data.sprite) or -1)
+    local x, y, z = tonumber(data.coords.x), tonumber(data.coords.y), tonumber(data.coords.z)
+    if sprite < 0 or sprite > 2000 or not x or not y then return nil end
+    if math.abs(x) > 20000 or math.abs(y) > 20000 then return nil end
+    local street = tostring(data.street or ''):gsub('[%c<>]', '')
+    if #street > 80 then street = street:sub(1, 80) end
+    return {
+        sprite = sprite,
+        color  = math.floor(tonumber(data.color) or 0),
+        coords = { x = x + 0.0, y = y + 0.0, z = (z or 0.0) + 0.0 },
+        street = street,
+    }
+end
+
+local function FindHiddenMatch(entry)
+    local r = Config.HideMatchRadius or 5.0
+    for id, h in pairs(Hidden) do
+        if h.sprite == entry.sprite then
+            local dx, dy = h.coords.x - entry.coords.x, h.coords.y - entry.coords.y
+            if dx * dx + dy * dy <= r * r then return id end
+        end
+    end
+    return nil
+end
+
+RegisterNetEvent('blip_creator:hideCity', function(data)
+    local src = source
+    if not IsAdmin(src) then
+        return TriggerClientEvent('blip_creator:notify', src, Config.Locale.no_permission, 'error')
+    end
+    local clean = SanitizeHidden(data)
+    if not clean then
+        return TriggerClientEvent('blip_creator:notify', src, Config.Locale.invalid_data, 'error')
+    end
+    if FindHiddenMatch(clean) then
+        return TriggerClientEvent('blip_creator:notify', src, Config.Locale.already_hidden, 'error')
+    end
+    if GetTableSize(Hidden) >= (Config.MaxHiddenBlips or 300) then
+        return TriggerClientEvent('blip_creator:notify', src, Config.Locale.hide_limit, 'error')
+    end
+    local id = 'h' .. NextHiddenId
+    NextHiddenId = NextHiddenId + 1
+    Hidden[id] = clean
+    SaveBlips()
+    SyncHiddenToAll()
+    TriggerClientEvent('blip_creator:notify', src, Config.Locale.blip_hidden, 'success')
+end)
+
+RegisterNetEvent('blip_creator:unhideCity', function(id)
+    local src = source
+    if not IsAdmin(src) then
+        return TriggerClientEvent('blip_creator:notify', src, Config.Locale.no_permission, 'error')
+    end
+    id = tostring(id)
+    if not Hidden[id] then return end
+    Hidden[id] = nil
+    SaveBlips()
+    SyncHiddenToAll()
+    TriggerClientEvent('blip_creator:notify', src, Config.Locale.blip_unhidden, 'success')
 end)
 
 -- ── Boot ────────────────────────────────────────────────────────────

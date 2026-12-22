@@ -49,6 +49,14 @@ Config.DefaultSprite    = 1       -- default blip sprite id
 Config.MaxLabelLength   = 50      -- max characters for a blip label
 Config.NotifyDuration   = 4000    -- ms for built-in notifications
 
+-- ── City blips (hide blips made by GTA or other scripts) ───────────
+-- Hidden blips are only hidden on each player's map; other scripts are never
+-- edited. Stop this resource and every hidden blip comes back.
+Config.HideMatchRadius  = 5.0     -- metres: a blip with the same icon within this distance counts as "the same blip"
+Config.HideRecheckMs    = 3000    -- how often to re-hide blips that another script made again
+Config.MaxHiddenBlips   = 300     -- safety limit for the hidden list
+Config.ScanMaxSprite    = 1000    -- highest icon id scanned in the City blips tab
+
 -- ── Localization (notifications / titles) ──────────────────────────
 Config.Locale = {
     no_permission   = 'You do not have permission to manage blips. If you are the server owner, open the README.md (Admin Access section) to set yourself as admin.',
@@ -56,6 +64,11 @@ Config.Locale = {
     blip_updated    = 'Blip updated.',
     blip_deleted    = 'Blip deleted.',
     invalid_data    = 'Invalid blip data received.',
+    blip_hidden     = 'City blip hidden for everyone.',
+    blip_unhidden   = 'City blip is visible again.',
+    already_hidden  = 'That blip is already hidden.',
+    hide_limit      = 'The hidden list is full. Show some blips again first.',
+    waypoint_set    = 'Waypoint set on the map.',
     panel_title     = 'BB Blip Creator',
     panel_subtitle  = 'by Baasha Bhai',
 }

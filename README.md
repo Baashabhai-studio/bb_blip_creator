@@ -18,6 +18,7 @@ automatically, survives restarts. No database, no dependencies, works on **any f
 - 📍 Set location from **your current position** or **your map waypoint**.
 - 🗂️ Manage tab: **create / edit / delete / teleport** to any blip.
 - 💾 Blips are saved to `data/blips.json` and **synced to all players** in real time.
+- 🧹 **City blips tab (new in 1.1.0):** hide blips made by GTA or by other scripts (garages, shops, jobs…) for every player. Saved, survives restarts, and **"Show again"** undoes it. Other scripts are never edited.
 - 🛡️ **Auto admin detection** — zero setup on most servers.
 
 ---
@@ -124,7 +125,21 @@ Then run `restart bb_blip_creator`. Done — no full server restart needed.
    - Watch the **live preview** appear on your map. When it looks right, click **Create blip**.
 3. The blip is now **saved and visible to everyone** on the server.
 4. **Manage tab:** see all blips. For each one you can **Teleport** to it, **Edit** it, or **Delete** it.
-5. Press **ESC** or the ✕ to close.
+5. **City blips tab:** clean up the map.
+   - **On the map** lists every other blip on the map right now (from GTA or other scripts),
+     nearest first, with its icon, colour, street and distance.
+   - Click **Hide** and that blip disappears for **every player**. It stays hidden after
+     restarts and for players who join later.
+   - Not sure which blip it is? Click **Waypoint** (marks it on your map) or **Teleport**.
+   - **Hidden** lists everything you hid. Click **Show again** to bring a blip back.
+   - Only that one blip is hidden (that icon at that spot), not every blip with the same icon.
+   - If the other script makes the blip again (job change, restart), it's hidden again
+     within a few seconds.
+   - Other scripts are **never edited**. Stop `bb_blip_creator` and every hidden blip comes back.
+   - Limits: GTA does not let scripts read a blip's name, so the list shows the icon name,
+     colour and street instead. Blips that follow a car, player or object are not listed
+     (they move, so they can't be matched by place).
+6. Press **ESC** or the ✕ to close.
 
 ---
 
@@ -142,6 +157,10 @@ Then run `restart bb_blip_creator`. Done — no full server restart needed.
 | `Config.Debug` | `true` prints why someone was denied — great for troubleshooting. |
 | `Config.DefaultScale/Color/Sprite` | Defaults for a new blip. |
 | `Config.MaxLabelLength` | Max characters for a label. |
+| `Config.HideMatchRadius` | Metres. A blip with the same icon this close to a hidden spot counts as the same blip (default `5.0`). |
+| `Config.HideRecheckMs` | How often (ms) to re-hide blips another script made again (default `3000`). |
+| `Config.MaxHiddenBlips` | Safety limit for the hidden list (default `300`). |
+| `Config.ScanMaxSprite` | Highest icon id scanned in the City blips tab (default `1000`). |
 | `Config.Locale` | All on-screen / notification text + panel title. |
 
 ### Admin mode options explained
@@ -216,6 +235,6 @@ We build FiveM **scripts** and **custom maps / MLOs**:
 - 🛒 Store: https://store.baashabhai.com/category/2210418
 - ☕ Support us: https://buymeacoffee.com/baashabhai/extras
 - 📺 YouTube: https://www.youtube.com/@Baashabhai/videos
-- 💬 Discord: https://discord.gg/FZMWRCtCs6
+- 💬 Discord: https://discord.gg/WNQPjS4Hct
 
 If you build something cool with it, a shout-out is always appreciated.

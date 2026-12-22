@@ -12,6 +12,9 @@ let state = {
     editingId: null,
     form: { label: '', sprite: 1, color: 0, scale: 0.8, shortRange: false, x: 0, y: 0, z: 0 },
     catFilter: 'All',
+    hidden: {},                      // id -> hidden city blip rule
+    cityList: [],                    // last scan of the map
+    cityView: 'map',                 // 'map' | 'hidden'
 };
 
 // ── DOM ─────────────────────────────────────────────────────────────
@@ -27,6 +30,7 @@ const els = {
     saveBtn: $('#saveBtn'), cancelEdit: $('#cancelEdit'),
     blipList: $('#blipList'), emptyState: $('#emptyState'),
     manageCount: $('#manageCount'), manageSearch: $('#manageSearch'),
+    citySearch: $('#citySearch'), cityList: $('#cityList'), cityEmpty: $('#cityEmpty'), cityEmptyText: $('#cityEmptyText'),
 };
 
 // Toast element
@@ -205,6 +209,77 @@ function renderList() {
     els.emptyState.classList.toggle('show', shown === 0);
 }
 
+// ── City blips (hide blips made by GTA or other scripts) ───────────
+const MATCH_RADIUS = 5.0;
+function spriteName(id) {
+    return (typeof BLIP_NAMES !== 'undefined' && BLIP_NAMES[id]) || ('Icon #' + id);
+}
+function colorName(id) { const c = BLIP_COLORS.find(c => c.id === id); return c ? c.name : ('Color #' + id); }
+function isHiddenMatch(item) {
+    return Object.values(state.hidden).some(h => h.sprite === item.sprite &&
+        Math.hypot(h.coords.x - item.coords.x, h.coords.y - item.coords.y) <= MATCH_RADIUS);
+}
+function updateHiddenCounts() {
+    const n = Object.keys(state.hidden).length;
+    $('#hiddenCount').textContent = n;
+    $('#cityHiddenCount').textContent = n;
+}
+async function loadCity() {
+    els.cityEmptyText.textContent = 'Scanning the map…';
+    els.cityEmpty.classList.add('show');
+    els.cityList.innerHTML = '';
+    const res = await post('scanCityBlips');
+    state.cityList = (res && Array.isArray(res.list)) ? res.list : [];
+    renderCity();
+}
+function cityRow(d, opts) {
+    const row = document.createElement('div'); row.className = 'blip-row';
+    const thumb = document.createElement('span');
+    thumb.className = 'sprite-thumb'; thumb.dataset.id = d.sprite; applyThumb(thumb);
+    const info = document.createElement('div'); info.className = 'info';
+    const name = document.createElement('div'); name.className = 'name'; name.textContent = spriteName(d.sprite);
+    const meta = document.createElement('div'); meta.className = 'meta';
+    const tag = document.createElement('span'); tag.className = 'color-tag'; tag.style.background = colorHex(d.color);
+    const parts = [colorName(d.color), '#' + d.sprite];
+    if (d.street) parts.push(d.street);
+    if (typeof d.dist === 'number') parts.push(d.dist >= 1000 ? (d.dist / 1000).toFixed(1) + ' km' : d.dist + ' m');
+    meta.append(tag, document.createTextNode(parts.join(' · ')));
+    info.append(name, meta);
+    const actions = document.createElement('div'); actions.className = 'row-actions';
+    row.dataset.sprite = d.sprite; row.dataset.x = d.coords.x; row.dataset.y = d.coords.y;
+    if (opts.hiddenId) row.dataset.hiddenId = opts.hiddenId;
+    const btn = (label, cls, fn) => { const b = document.createElement('button'); b.className = 'mini-btn ' + (cls || ''); b.textContent = label; b.onclick = fn; actions.appendChild(b); };
+    btn('Waypoint', '', () => post('setWaypoint', { coords: d.coords }));
+    btn('Teleport', '', () => post('teleport', { coords: d.coords }));
+    if (opts.hiddenId) btn('Show again', 'mini-btn--ok', () => post('unhideCity', { id: opts.hiddenId }));
+    else btn('Hide', 'mini-btn--danger', () => post('hideCity', { sprite: d.sprite, color: d.color, coords: d.coords, street: d.street || '' }));
+    row.append(thumb, info, actions);
+    return row;
+}
+function renderCity() {
+    const q = els.citySearch.value.trim().toLowerCase();
+    const match = (d) => !q || spriteName(d.sprite).toLowerCase().includes(q) ||
+        String(d.sprite) === q || (d.street || '').toLowerCase().includes(q);
+    const onMap = state.cityList.filter(d => !isHiddenMatch(d));
+    $('#cityMapCount').textContent = onMap.length;
+    updateHiddenCounts();
+    document.querySelectorAll('.seg__btn').forEach(b => b.classList.toggle('seg__btn--active', b.dataset.view === state.cityView));
+    els.cityList.innerHTML = '';
+    let shown = 0;
+    if (state.cityView === 'hidden') {
+        Object.keys(state.hidden).sort((a, b) => parseInt(a.slice(1), 10) - parseInt(b.slice(1), 10)).forEach(id => {
+            const d = state.hidden[id];
+            if (!match(d)) return;
+            shown++; els.cityList.appendChild(cityRow(d, { hiddenId: id }));
+        });
+        els.cityEmptyText.textContent = q ? 'No hidden blips match your search.' : 'Nothing hidden yet. Hide blips from the "On the map" list.';
+    } else {
+        onMap.forEach(d => { if (match(d)) { shown++; els.cityList.appendChild(cityRow(d, {})); } });
+        els.cityEmptyText.textContent = q ? 'No blips match your search.' : 'No other blips found on the map.';
+    }
+    els.cityEmpty.classList.toggle('show', shown === 0);
+}
+
 // ── Edit / Save ─────────────────────────────────────────────────────
 function loadIntoForm(d) {
     els.label.value = d.label || '';
@@ -247,12 +322,17 @@ function switchTab(name) {
     document.querySelectorAll('.tab').forEach(t => t.classList.toggle('tab--active', t.dataset.tab === name));
     document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('tabpane--active', p.id === 'tab-' + name));
     if (name === 'manage') renderList();
+    if (name === 'city') loadCity();
 }
+function activeTab() { const t = document.querySelector('.tab--active'); return t ? t.dataset.tab : ''; }
 
 // ── Open / Close ────────────────────────────────────────────────────
 function openPanel(payload) {
     state.isAdmin = !!payload.isAdmin;
     state.blips = payload.blips || {};
+    state.hidden = payload.hidden || {};
+    state.cityView = 'map'; // always start on "On the map"
+    updateHiddenCounts();
     if (payload.config) {
         els.title.textContent = payload.config.title || 'Blip Creator';
         els.subtitle.textContent = payload.config.subtitle || '';
@@ -285,10 +365,73 @@ window.addEventListener('message', (e) => {
         case 'open':     openPanel(d); break;
         case 'close':    app.classList.add('hidden'); break;
         case 'setBlips': state.blips = d.blips || {}; renderList(); break;
+        case 'setHidden':
+            state.hidden = d.hidden || {};
+            updateHiddenCounts();
+            // A blip shown again is back on the map: scan again so it is listed.
+            if (activeTab() === 'city') loadCity();
+            break;
         case 'setAdmin': state.isAdmin = !!d.isAdmin; els.adminBadge.classList.toggle('hidden', !state.isAdmin); break;
         case 'notify':   showToast(d.message, d.kind); break;
+        case 'demo':     demo(d.op, d.data || {}); break;
     }
 });
+
+// ── Demo (test / video tools drive the menu like a person would) ────
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function flash(el) {
+    if (!el) return;
+    el.classList.remove('demo-flash'); void el.offsetWidth; el.classList.add('demo-flash');
+    setTimeout(() => el.classList.remove('demo-flash'), 900);
+}
+async function typeInto(el, text, speed) {
+    el.value = '';
+    for (const ch of String(text)) {
+        el.value += ch;
+        el.dispatchEvent(new Event('input'));
+        await sleep(speed);
+    }
+}
+function findCityRow(sel) {
+    return Array.from(els.cityList.querySelectorAll('.blip-row')).find((r) => sel.hiddenId
+        ? r.dataset.hiddenId === sel.hiddenId
+        : Number(r.dataset.sprite) === sel.sprite &&
+          Math.hypot(Number(r.dataset.x) - sel.coords.x, Number(r.dataset.y) - sel.coords.y) <= MATCH_RADIUS);
+}
+async function clickCityRow(sel, cls) {
+    for (let i = 0; i < 40; i++) { // the list may still be scanning
+        const row = findCityRow(sel);
+        if (row) {
+            row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            flash(row); await sleep(sel.wait || 700);
+            const b = row.querySelector('.' + cls); flash(b); if (b) b.click();
+            return;
+        }
+        await sleep(100);
+    }
+}
+async function demo(op, d) {
+    const speed = d.speed || 70;
+    switch (op) {
+        case 'tab':       flash(document.querySelector(`.tab[data-tab="${d.name}"]`)); switchTab(d.name); break;
+        case 'right':     app.classList.toggle('demo-right', !!d.on); break;
+        case 'label':     flash(els.label); await typeInto(els.label, d.text, speed); break;
+        case 'useMe':     flash($('#useMe')); $('#useMe').click(); break;
+        case 'spriteSearch': flash(els.spriteSearch); await typeInto(els.spriteSearch, d.text, speed); break;
+        case 'sprite':    setSprite(d.id); flash(document.querySelector('.sprite-card--active')); break;
+        case 'color':     setColor(d.id); flash(document.querySelector('.swatch--active')); break;
+        case 'scale': {
+            const from = parseFloat(els.scale.value), to = d.value;
+            for (let i = 1; i <= 10; i++) { els.scale.value = from + (to - from) * i / 10; els.scale.oninput(); await sleep(40); }
+            break;
+        }
+        case 'save':      flash(els.saveBtn); els.saveBtn.click(); break;
+        case 'cityView':  { const b = document.querySelector(`.seg__btn[data-view="${d.view}"]`); flash(b); if (b) b.click(); break; }
+        case 'citySearch': flash(els.citySearch); await typeInto(els.citySearch, d.text, speed); break;
+        case 'hide':      await clickCityRow(d, 'mini-btn--danger'); break;
+        case 'show':      await clickCityRow(d, 'mini-btn--ok'); break;
+    }
+}
 
 // ── Wire events ─────────────────────────────────────────────────────
 $('#closeBtn').onclick = closePanel;
@@ -297,6 +440,9 @@ els.cancelEdit.onclick = cancelEdit;
 document.querySelectorAll('.tab').forEach(t => t.onclick = () => switchTab(t.dataset.tab));
 els.spriteSearch.oninput = renderSprites;
 els.manageSearch.oninput = renderList;
+els.citySearch.oninput = renderCity;
+$('#cityRefresh').onclick = loadCity;
+document.querySelectorAll('.seg__btn').forEach(b => b.onclick = () => { state.cityView = b.dataset.view; renderCity(); });
 els.scale.oninput = () => { els.scaleVal.textContent = (+els.scale.value).toFixed(2); livePreview(); };
 ['input', 'change'].forEach(ev => {
     els.label.addEventListener(ev, livePreview);
@@ -332,6 +478,23 @@ function mockPost(name, data) {
     }
     if (name === 'update') { state.blips[data.id] = data.blip; renderList(); showToast('Updated (preview).', 'success'); }
     if (name === 'delete') { delete state.blips[data.id]; renderList(); showToast('Deleted (preview).', 'success'); }
+    if (name === 'scanCityBlips') return Promise.resolve({ list: [
+        { sprite: 357, color: 3, coords: { x: 215.1, y: -810.2, z: 30.7 }, street: 'Strawberry Ave, Pillbox Hill', dist: 120 },
+        { sprite: 52, color: 2, coords: { x: 25.7, y: -1347.3, z: 29.5 }, street: 'Innocence Blvd, Strawberry', dist: 640 },
+        { sprite: 110, color: 1, coords: { x: 22.0, y: -1107.0, z: 29.8 }, street: 'Adam\'s Apple Blvd, Pillbox Hill', dist: 870 },
+        { sprite: 61, color: 2, coords: { x: 298.6, y: -584.6, z: 43.3 }, street: 'Pillbox Hill', dist: 1450 },
+        { sprite: 73, color: 0, coords: { x: 72.3, y: -1399.1, z: 29.4 }, street: 'Strawberry', dist: 2210 },
+    ].filter(d => !isHiddenMatch(d)) });
+    if (name === 'hideCity') {
+        const id = 'h' + (Object.keys(state.hidden).length + 1) + Date.now() % 1000;
+        state.hidden[id] = data; showToast('City blip hidden (preview).', 'success');
+        window.postMessage({ action: 'setHidden', hidden: state.hidden }, '*');
+    }
+    if (name === 'unhideCity') {
+        delete state.hidden[data.id]; showToast('Visible again (preview).', 'success');
+        window.postMessage({ action: 'setHidden', hidden: state.hidden }, '*');
+    }
+    if (name === 'setWaypoint') showToast('Waypoint set (preview).', 'success');
     return Promise.resolve({});
 }
 if (DEV) {

@@ -36,6 +36,7 @@
             <nav class="tabs">
                 <button class="tab tab--active" data-tab="create">Create</button>
                 <button class="tab" data-tab="manage">Manage <span id="manageCount" class="pill">0</span></button>
+                <button class="tab" data-tab="city">City blips <span id="hiddenCount" class="pill">0</span></button>
             </nav>
 
             <div class="panel__body">
@@ -118,6 +119,27 @@
                     <div id="emptyState" class="empty">
                         <svg viewBox="0 0 24 24" width="40" height="40" fill="none"><path d="M12 2c-4.2 0-7.5 3.2-7.5 7.3 0 5 6.2 11.7 7 12.5.3.3.7.3 1 0 .8-.8 7-7.5 7-12.5C19.5 5.2 16.2 2 12 2z" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="9.4" r="2.6" stroke="currentColor" stroke-width="1.5"/></svg>
                         <p>No blips yet. Create your first one.</p>
+                    </div>
+                </section>
+
+                <!-- ───────── CITY BLIPS TAB ───────── -->
+                <section id="tab-city" class="tabpane">
+                    <div class="city-head">
+                        <div class="search search--wide">
+                            <svg viewBox="0 0 24 24" width="16" height="16"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M21 21l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                            <input id="citySearch" type="text" placeholder="Search by icon, street or id…" />
+                        </div>
+                        <div class="seg">
+                            <button class="seg__btn seg__btn--active" data-view="map">On the map <span id="cityMapCount" class="pill">0</span></button>
+                            <button class="seg__btn" data-view="hidden">Hidden <span id="cityHiddenCount" class="pill">0</span></button>
+                        </div>
+                        <button id="cityRefresh" class="ghost-btn">Refresh</button>
+                    </div>
+                    <p class="city-note">Hide blips made by GTA or other scripts. Hidden blips disappear for every player and stay hidden after restarts. Other scripts are not changed: stop this resource and every blip comes back.</p>
+                    <div id="cityList" class="blip-list city-list"></div>
+                    <div id="cityEmpty" class="empty empty--city">
+                        <svg viewBox="0 0 24 24" width="40" height="40" fill="none"><path d="M12 2c-4.2 0-7.5 3.2-7.5 7.3 0 5 6.2 11.7 7 12.5.3.3.7.3 1 0 .8-.8 7-7.5 7-12.5C19.5 5.2 16.2 2 12 2z" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="9.4" r="2.6" stroke="currentColor" stroke-width="1.5"/></svg>
+                        <p id="cityEmptyText">No blips found.</p>
                     </div>
                 </section>
             </div>
